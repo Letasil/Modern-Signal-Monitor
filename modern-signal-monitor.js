@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.3.0 */
+/* Modern Signal Monitor · Home Assistant · 1.3.1 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -38,6 +38,17 @@ function measure(id, label, raw, type, fallbackUnit = "") {
   const rank = numeric && profile?.valid(n) ? profile.limits.filter(limit => n >= limit).length : -1;
   const reading = numeric ? [String(raw), profile?.unit || fallbackUnit].filter(Boolean).join(" ") : "—";
   return {id, label, rank, reading, type};
+}
+
+function compactReading(value) {
+  if (value.type === "lqi") return "LQI · " + value.reading.replace(/ LQI$/, "");
+  let metric = value.type === "dbm" ? "RSSI" : "Signal";
+  if (value.type === "dbm") {
+    const source = /rssi/i.test(value.label) ? value.label : value.id;
+    const direction = source.match(/rssi[\s_·:/()-]*(device|peer|gerät|gegenstelle)\b/i);
+    if (direction) metric += /^(peer|gegenstelle)$/i.test(direction[1]) ? " Gegenstelle" : " Gerät";
+  }
+  return metric + " · " + value.reading;
 }
 
 function automationDevices(hass, registry) {
@@ -292,8 +303,7 @@ class ModernSignalMonitor extends HTMLElement {
           const item = element("button","value reading");
           item.type = "button";
           item.title = value.label;
-          if (row.values.length > 1) item.append(element("small","label",value.label));
-          item.append(element("span","",value.reading),element("small","",grades[value.rank] || "Ohne Bewertung"));
+          item.append(element("span","",compactReading(value)),element("small","",grades[value.rank] || "Ohne Bewertung"));
           item.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][value.rank] || "#bacad7");
           item.onclick = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
             bubbles:true, composed:true, detail:{entityId:value.id}
