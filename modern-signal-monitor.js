@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.3.1 */
+/* Modern Signal Monitor · Home Assistant · 1.4.0 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -131,11 +131,31 @@ function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
   }
   return Array.from(groups.values(), group => ({
     deviceId: group.deviceId,
+    roomIcon: hass.areas?.[group.area]?.icon,
+    deviceIcon: hass.states[group.detailId]?.attributes.icon || (/thermostat|heizkörper/i.test(group.name) ? "mdi:thermostat" : /fenster|window/i.test(group.name) ? "mdi:window-closed-variant" : "mdi:signal"),
     name: group.name, room: hass.areas?.[group.area]?.name || "Ohne Raum",
     category: Array.from(group.kinds).sort().join(" · ") || "Anbindung unbekannt",
     values: group.values,
     rank: Math.min(4, ...group.values.filter(v => v.rank >= 0).map(v => v.rank))
   })).sort((a,b) => a.room.localeCompare(b.room,"de") || a.rank - b.rank || a.name.localeCompare(b.name,"de"));
+}
+
+function iconBadge(className, icon) {
+  const badge = element("span",className);
+  const glyph = element("ha-icon","");
+  glyph.setAttribute("icon",icon);
+  badge.setAttribute("aria-hidden","true");
+  badge.append(glyph);
+  return badge;
+}
+
+function roomGlyph(room) {
+  if (/bad|bath/i.test(room)) return "mdi:bathtub-outline";
+  if (/küche|kitchen/i.test(room)) return "mdi:stove";
+  if (/wohn|living/i.test(room)) return "mdi:sofa-outline";
+  if (/schlaf|bedroom/i.test(room)) return "mdi:bed-outline";
+  if (/büro|arbeitszimmer/i.test(room)) return "mdi:desk";
+  return "mdi:home-outline";
 }
 
 function element(tag, className, text) {
@@ -145,50 +165,103 @@ function element(tag, className, text) {
   return node;
 }
 const style = `
-  :host { display:block;color:#ecf4f5;font:14px/1.45 var(--primary-font-family,system-ui,sans-serif); }
+  :host { display:block; color:var(--primary-text-color,#f3f7fb); }
   * { box-sizing:border-box; }
-  ha-card { display:block;padding:clamp(16px,3vw,28px);color:inherit;border:1px solid #ffffff24;border-radius:24px;
-    background:radial-gradient(ellipse at 5% 0%,#2acdb929,transparent 52%),radial-gradient(ellipse at 100% 0%,#6472e229,transparent 55%),linear-gradient(145deg,#17202bef,#090f18f5);
-    box-shadow:0 20px 60px #0004;backdrop-filter:blur(18px); }
-  header,.row,.metrics { display:flex;align-items:center;gap:12px; }
-  .mark { display:grid;place-items:center;background:linear-gradient(145deg,#72f0d9,#49c8c3);color:#062723;border-radius:14px;width:42px;height:42px;flex:none; }
-  h2 { margin:0;font-size:clamp(20px,4vw,28px);line-height:1.15;overflow-wrap:anywhere; }
-  .metrics { flex-wrap:wrap;margin:15px 0;color:#bacad7;font-size:13px; }
-  section { padding:6px 10px;border:1px solid #ffffff20;border-radius:18px;background:linear-gradient(145deg,#ffffff15,#ffffff08); }
-  h3 { margin:10px 3px 6px;color:#adcbc9;font-size:13px; }
-  .actions { display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px; }
-  .actions button, summary { border:1px solid #ffffff30;border-radius:11px;color:inherit;background:linear-gradient(145deg,#ffffff19,#ffffff09);cursor:pointer; }
-  .actions button { padding:7px 12px;font:inherit; }
-  .actions button:enabled { color:#a6eee3;border-color:#72f0d950; }
-  .actions button:disabled { opacity:.45;cursor:default; }
-  details { margin:7px 0; }
-  summary { display:flex;align-items:center;gap:10px;padding:10px;list-style:none; }
-  summary::-webkit-details-marker { display:none; }
-  summary::before { content:"▸";color:#a6eee3; }
-  details[open] > summary::before { content:"▾"; }
-  details[open] > summary { border-color:#72f0d966; }
-  summary:focus-visible { outline:2px solid #72f0d9; }
-  .room-count { margin-left:auto;font-size:12px;color:#c6d5df; }
-  .room-count.weak { color:#ffd580; }
-  .devices { margin:4px 0 8px 12px;padding-left:12px;border-left:1px solid #ffffff29; }
-  .row { width:100%;padding:10px;margin:4px 0;background:linear-gradient(145deg,#ffffff17,#ffffff09);border:1px solid #ffffff23;border-radius:11px;box-shadow:inset 0 1px #ffffff10;color:inherit;text-align:left;font:inherit;cursor:pointer; }
-  button:hover,button:focus-visible { border-color:#72f0d9; }
-  .row[data-device] { touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-  .name { flex:1;min-width:0;overflow-wrap:anywhere; }
-  .values { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;max-width:60%; }
-  .value { background:#ffffff0e;border:1px solid #ffffff24;border-radius:8px;padding:5px 7px;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;max-width:100%; }
-  .name small,.label {color:#bacad7;font-size:11px;}
-  .reading { text-align:right;font-variant-numeric:tabular-nums; }
-  small { display:block;color:var(--tone); }
-  .bars { display:flex;align-items:flex-end;gap:2px;height:21px;color:var(--tone); }
-  .bars i { width:4px;border-radius:2px;background:currentColor; }
-  .empty { color:#bacad7; }
+  button,input,select,textarea { font:inherit; }
+  :host { --ink:var(--primary-text-color,#f3f7fb); --muted:var(--secondary-text-color,#a7b4c1); --line:rgba(255,255,255,.11); --teal:#50e0d1; } 
+  .shell { color:var(--ink); padding:clamp(16px,3vw,28px); border:1px solid rgba(255,255,255,.12); border-radius:24px; background:radial-gradient(700px 300px at 10% 0%,rgba(42,205,185,.16),transparent 65%),radial-gradient(620px 320px at 100% 0%,rgba(100,114,226,.16),transparent 64%),linear-gradient(145deg,rgba(23,32,43,.94),rgba(9,15,24,.96)); box-shadow:0 20px 60px rgba(0,0,0,.24); backdrop-filter:blur(18px); }
+  .topbar { margin-bottom:26px; }
+  .brand { display:flex; align-items:center; gap:11px; min-width:0; }
+  .mark { display:grid; place-items:center; width:40px; height:40px; flex:0 0 auto; border-radius:14px; color:#062723; font-size:12px; font-weight:850; background:linear-gradient(145deg,#72f0d9,#49c8c3); box-shadow:0 7px 24px rgba(55,211,192,.2); }
+  .button { position:relative; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:38px; padding:8px 12px; border:1px solid rgba(255,255,255,.22); border-radius:11px; background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.045)); color:var(--muted); font-weight:400; font-size:12px; cursor:pointer; transition:all 150ms; backdrop-filter:blur(14px) saturate(135%); -webkit-backdrop-filter:blur(14px) saturate(135%); box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 5px 16px rgba(0,0,0,.12); }
+  .button::before { content:""; position:absolute; inset:1px 9px auto; height:44%; border-radius:inherit; background:linear-gradient(180deg,rgba(255,255,255,.23),rgba(255,255,255,0)); opacity:.58; pointer-events:none; }
+  .button:hover,.tab:hover,.button.primary:hover { background:linear-gradient(145deg,rgba(255,255,255,.2),rgba(255,255,255,.07)); border-color:rgba(255,255,255,.38); transform:translateY(-1px); }
+  .button.state-active,.button.state-active:hover { color:#fff; border-color:rgba(70,223,155,.88); }
+  .button:active,.tab:active { transform:scale(.97); }
+  .stats { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px; }
+  .stat { position:relative; min-height:100px; padding:16px 18px; overflow:hidden; border:1px solid var(--line); border-radius:21px; background:linear-gradient(140deg,rgba(255,255,255,.09),rgba(255,255,255,.045)); }
+  .stat:after { content:""; position:absolute; width:130px; height:100px; right:-42px; top:-48px; border-radius:50%; background:var(--glow,rgba(80,224,209,.15)); filter:blur(22px); pointer-events:none; }
+  .stat-label { color:var(--muted); font-size:11px; }
+  .stat-value { margin-top:7px; font-size:25px; font-weight:760; line-height:1; }
+  .stat-value small { margin-left:4px; color:var(--muted); font-size:11px; font-weight:550; }
+  .stat-note { margin-top:7px; color:var(--muted); font-size:10px; }
+  .toolbar { gap:12px; justify-content:space-between; margin-bottom:16px; padding:10px; border:1px solid var(--line); border-radius:18px; background:rgba(255,255,255,.045); }
+  .tabs { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+  .tab { position:relative; overflow:hidden; border:1px solid rgba(255,255,255,.17); border-radius:11px; padding:9px 12px; background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.035)); color:var(--muted); font-size:11px; font-weight:400; cursor:pointer; transition:all 150ms; backdrop-filter:blur(12px) saturate(130%); -webkit-backdrop-filter:blur(12px) saturate(130%); box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 4px 12px rgba(0,0,0,.1); }
+  .tab::before { content:""; position:absolute; inset:1px 8px auto; height:42%; border-radius:inherit; background:linear-gradient(180deg,rgba(255,255,255,.2),transparent); pointer-events:none; }
+  .button,.tab { min-height:38px; border-color:rgba(255,255,255,.17); background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.035)); color:var(--muted); font-weight:400; transition:all 150ms; backdrop-filter:blur(12px) saturate(130%); -webkit-backdrop-filter:blur(12px) saturate(130%); box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 4px 12px rgba(0,0,0,.1); }
+  .button::before,.tab::before { inset:1px 8px auto; height:42%; background:linear-gradient(180deg,rgba(255,255,255,.2),transparent); opacity:1; }
+  .tab.active { color:#fff; border-color:rgba(70,223,155,.88); background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.035)); }
+  .tab.active:hover { color:#fff; border-color:rgba(70,223,155,.88); background:linear-gradient(145deg,rgba(255,255,255,.2),rgba(255,255,255,.07)); }
+  .search::placeholder { color:#8292a1; }
+  .section-head { margin:0 2px 10px; }
+  .section-head strong { font-size:14px; }
+  .section-head span { color:var(--muted); font-size:11px; }
+  .tree-actions { display:flex; gap:7px; flex-wrap:wrap; justify-content:flex-end; }
+  .tree { margin-top:15px; padding:5px 18px 12px; overflow:hidden; border:1px solid var(--line); border-radius:20px; background:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.04)); box-shadow:0 16px 38px rgba(0,0,0,.16); backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); }
+  .room { position:relative; margin:0; overflow:visible; border:0; border-radius:0; background:transparent; }
+  .room + .room { border-top:1px solid rgba(255,255,255,.065); }
+  .room summary { list-style:none; cursor:pointer; }
+  .room summary::-webkit-details-marker { display:none; }
+  .room-title { justify-content:flex-start; min-height:62px; margin:3px 0; padding:10px 9px; border:1px solid rgba(255,255,255,.17); border-radius:12px; color:var(--muted); background:linear-gradient(145deg,rgba(255,255,255,.095),rgba(255,255,255,.035)); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); cursor:pointer; user-select:none; transition:all 150ms; font-weight:400; }
+  .room-title:hover,.device-node summary:hover { border-color:rgba(255,255,255,.34); }
+  .room[open] > .room-title { color:#e8f0f4; border-color:rgba(255,255,255,.28); background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.055)); }
+  .room:not([open]) > .room-title { color:var(--muted); border-color:rgba(255,255,255,.16); background:linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.03)); }
+  .room-name { display:block; color:inherit; font-size:13px; font-weight:400; }
+  .room-copy { min-width:0; flex:1; }
+  .room-meta { display:block; margin-top:3px; color:#82929f; font-size:10px; }
+  .room-icon { width:36px; height:36px; flex:0 0 auto; display:grid; place-items:center; color:#b9f5eb; border:1px solid rgba(80,224,209,.12); border-radius:12px; background:rgba(80,224,209,.12); }
+  .room-icon ha-icon,.device-icon ha-icon { --mdc-icon-size:18px; }
+  .room-icon svg { width:18px; height:18px; }
+  .room-count { margin-left:auto; padding:5px 8px; border-radius:999px; color:#9aa9b7; background:rgba(255,255,255,.055); font-size:11px; white-space:nowrap; }
+  .room:not([open]) .room-count[data-warning="true"] { color:#ffe7a7; background:rgba(255,199,71,.28); box-shadow:inset 0 1px 0 rgba(255,245,195,.18),0 0 14px rgba(255,199,71,.12); }
+  .chev { color:inherit; transition:transform .16s ease; }
+  details[open] .chev { transform:rotate(90deg); }
+  .room-list { position:relative; margin:0 0 10px 14px; padding:0 10px 9px 25px; border-left:1px solid rgba(255,255,255,.13); }
+  .room-list::before { content:""; position:absolute; top:-8px; left:-1px; height:18px; border-left:1px solid rgba(255,255,255,.13); }
+  .room-list .device { min-height:76px; padding:11px 8px; border-bottom:1px solid rgba(255,255,255,.065); }
+  .room-list .device::before { content:"";position:absolute;left:-25px;top:50%;width:17px;border-top:1px solid rgba(255,255,255,.13); }
+  .room-list .device:last-child { border-bottom:0; }
+  .device { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; min-height:76px; padding:11px 8px; }
+  .device-main { min-width:0; gap:11px; }
+  .device-icon { display:grid; place-items:center; flex:0 0 auto; width:37px; height:37px; color:#c6d5dc; border:1px solid rgba(255,255,255,.07); border-radius:13px; background:rgba(9,18,27,.3); }
+  .device-icon svg { width:18px; height:18px; }
+  :host { font-family:var(--primary-font-family,system-ui,sans-serif); }
+  .shell { --ink:#e8f0f4; --muted:#a7b4c1; }
+  header,.toolbar,.section-head,.room-title,.device-main { display:flex;align-items:center;gap:11px; }
+  header { margin-bottom:20px; }
+  h2 { margin:0;font-size:clamp(28px,5vw,44px);line-height:1.1; }
+  .section-head { justify-content:space-between;flex-wrap:wrap; }
+  .device-main { min-width:0; }
+  .name { min-width:0;overflow-wrap:anywhere;color:#dffcf7;font-size:13px; }
+  .name small { display:block;color:#8496a5;font-size:10px;margin-top:4px; }
+  .row[data-device] { user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation; }
+  .values { display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end; }
+  .device { grid-template-columns:minmax(0,1fr) minmax(0,auto); }
+  .value { flex-direction:column;gap:2px;color:#e8f0f4; }
+  .measurement,.signal-bars { display:inline-flex;align-items:center;gap:5px; }
+  .signal-bars { align-items:flex-end;gap:1px;color:var(--tone); }
+  .signal-bars i { width:3px;background:currentColor;border-radius:1px; }
+  .value small { color:var(--tone);font-size:10px; }
+  .empty { padding:12px;color:var(--muted); }
+  .button:focus-visible,.tab:focus-visible,summary:focus-visible { outline:2px solid var(--teal);outline-offset:2px; }
+  @media(max-width:520px) {
+    .shell { padding:15px;border-radius:19px; }
+    .stats { grid-template-columns:1fr;gap:8px; }
+    .stat { min-height:64px;padding:10px 14px; }
+    .tree { padding:4px 11px 10px; }
+    .room-list { margin-left:10px;padding:0 0 6px 12px; }
+    .room-list .device::before { left:-12px;width:8px; }
+    .device { column-gap:5px;grid-template-columns:minmax(0,1fr) minmax(0,48%); }
+    .room-title { gap:7px; }
+  }
 `;
 class ModernSignalMonitor extends HTMLElement {
   static getStubConfig() { return { title: "Funksignale" }; }
   constructor() {
     super();
     this.closedRooms = new Set();
+    this.filter = "all";
     const root = this.attachShadow({ mode: "open" });
     root.addEventListener("pointerdown", event => {
       this.cancelPress();
@@ -275,12 +348,12 @@ class ModernSignalMonitor extends HTMLElement {
     if (!this.home || !this.config) return;
     const hass = this.home;
     const rows = deviceRows(hass, this.config.entities, this.registry, this.zhaDevices);
-    const signature = JSON.stringify(rows);
+    const signature = JSON.stringify([this.filter,rows]);
     if (signature === this.signature || this.press) return;
     this.signature = signature;
     this.count = rows.length;
     const css = element("style", "", style);
-    const card = element("ha-card", "");
+    const card = element("ha-card", "shell");
     const header = element("header", "");
     const mark = element("span", "mark");
     const icon = element("ha-icon", "");
@@ -292,19 +365,45 @@ class ModernSignalMonitor extends HTMLElement {
       card.append(element("p","empty","Keine Funksensoren gefunden. Prüfe die aktivierten Signalstärke- oder Linkquality-Sensoren in Home Assistant."));
     } else {
       const weak = rows.filter(row => row.rank === 0).length;
-      card.append(element("div","metrics", rows.length + (rows.length === 1 ? " Gerät" : " Geräte") + " · " + weak + " schwach"));
-      const list = element("section","");
-      const actions = element("div","actions");
-      const expand = element("button","","Alle aufklappen");
-      const collapse = element("button","","Alle zuklappen");
+      const stats = element("div","stats");
+      for (const [label,value,glow] of [
+        ["Erkannte Geräte",rows.length,"rgba(80,224,209,.2)"],
+        ["Schwaches Signal",weak,"rgba(255,126,83,.21)"],
+        ["Räume mit Geräten",new Set(rows.map(row => row.room).filter(room => room !== "Ohne Raum")).size,"rgba(120,136,255,.2)"]
+      ]) {
+        const stat = element("div","stat");
+        stat.style.setProperty("--glow",glow);
+        stat.append(element("div","stat-label",label),element("div","stat-value",value));
+        stats.append(stat);
+      }
+      const toolbar = element("div","toolbar");
+      const tabs = element("div","tabs");
+      for (const [key,label] of [["all","Alle Geräte"],["weak","Schwaches Signal"],["unassigned","Ohne Raum"]]) {
+        const tab = element("button",key === this.filter ? "tab active" : "tab",label);
+        tab.type = "button";
+        tab.setAttribute("aria-pressed",String(key === this.filter));
+        tab.onclick = () => { this.filter = key; this.render(); };
+        tabs.append(tab);
+      }
+      toolbar.append(tabs);
+      const visible = rows.filter(row => this.filter === "all" ||
+        (this.filter === "weak" ? row.rank === 0 : row.room === "Ohne Raum"));
+      const list = element("section","tree");
+      const actions = element("div","tree-actions");
+      const expand = element("button","button","Alle aufklappen");
+      const collapse = element("button","button","Alle zuklappen");
       expand.type = collapse.type = "button";
       actions.append(expand,collapse);
-      card.append(actions);
+      const sectionHead = element("div","section-head");
+      sectionHead.append(element("strong","","Geräte nach Raum · " + visible.length + (visible.length === 1 ? " Gerät" : " Geräte")),actions);
+      card.append(stats,toolbar,sectionHead);
+      if (!visible.length) list.append(element("div","empty","Keine Geräte für diesen Filter."));
       const rooms = new Map();
       const syncButtons = () => {
         const entries = Array.from(rooms.values());
-        expand.disabled = entries.every(room => room.details.open);
-        collapse.disabled = entries.every(room => !room.details.open);
+        expand.disabled = collapse.disabled = !entries.length;
+        expand.classList.toggle("state-active",entries.length > 0 && entries.every(room => room.details.open));
+        collapse.classList.toggle("state-active",entries.length > 0 && entries.every(room => !room.details.open));
       };
       const setOpen = (name, open) => {
         if (open) this.closedRooms.delete(name);
@@ -317,13 +416,18 @@ class ModernSignalMonitor extends HTMLElement {
           syncButtons();
         };
       }
-      for (const row of rows) {
+      for (const row of visible) {
         let room = rooms.get(row.room);
         if (!room) {
-          const details = element("details","");
-          const summary = element("summary","",row.room);
+          const details = element("details","room");
+          const summary = element("summary","room-title");
+          const copy = element("span","room-copy");
+          copy.append(element("span","room-name",row.room),element("span","room-meta","Funkgeräte in diesem Raum"));
+          const arrow = element("span","chev","›");
+          arrow.setAttribute("aria-hidden","true");
+          summary.append(arrow,iconBadge("room-icon",row.roomIcon || roomGlyph(row.room)),copy);
           const badge = element("span","room-count");
-          const devices = element("div","devices");
+          const devices = element("div","room-list");
           details.open = !this.closedRooms.has(row.room);
           summary.append(badge);
           summary.onclick = event => {
@@ -338,28 +442,30 @@ class ModernSignalMonitor extends HTMLElement {
         }
         room.count++;
         if (row.rank === 0) room.weak++;
-        const button = element("div","row");
+        const button = element("div","row device");
         if (row.deviceId) {
           button.dataset.device = row.deviceId;
           button.title = "Gedrückt halten, um die Geräteinformationen zu öffnen";
         }
         button.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][row.rank] || "#bacad7");
-        const bars = element("span","bars");
-        bars.setAttribute("aria-hidden","true");
-        for (let i = 0; i < 4; i++) {
-          const bar = element("i","");
-          bar.style.height = (6 + 5*i) + "px";
-          bar.style.opacity = row.rank < 4 && i <= row.rank ? "1" : ".2";
-          bars.append(bar);
-        }
         const name = element("span","name",row.name);
         name.append(element("small","",row.category));
         const values = element("div","values");
         for (const value of row.values) {
-          const item = element("button","value reading");
+          const item = element("button","button value");
           item.type = "button";
           item.title = value.label;
-          item.append(element("span","",compactReading(value)),element("small","",grades[value.rank] || "Ohne Bewertung"));
+          const level = element("span","signal-bars");
+          level.setAttribute("aria-hidden","true");
+          for (let i = 0; i < 4; i++) {
+            const bar = element("i","");
+            bar.style.height = (4 + i * 2) + "px";
+            bar.style.opacity = i <= value.rank ? "1" : ".2";
+            level.append(bar);
+          }
+          const meter = element("span","measurement");
+          meter.append(level,element("span","",compactReading(value)));
+          item.append(meter,element("small","",grades[value.rank] || "Ohne Bewertung"));
           item.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][value.rank] || "#bacad7");
           item.onclick = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
             bubbles:true, composed:true, detail:{entityId:value.id}
@@ -367,13 +473,15 @@ class ModernSignalMonitor extends HTMLElement {
           values.append(item);
         }
         if (!row.values.length) values.append(element("small","","Kein Messwert gemeldet"));
-        button.append(bars,name,values);
+        const deviceMain = element("div","device-main");
+        deviceMain.append(iconBadge("device-icon",row.deviceIcon),name);
+        button.append(deviceMain,values);
         room.devices.append(button);
       }
       for (const room of rooms.values()) {
         room.badge.textContent = room.count + (room.count === 1 ? " Gerät" : " Geräte") +
           (room.weak ? " · " + room.weak + " schwach" : "");
-        room.badge.classList.toggle("weak",room.weak > 0);
+        room.badge.dataset.warning = String(room.weak > 0);
       }
       syncButtons();
       card.append(list);
