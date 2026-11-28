@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.1.0 */
+/* Modern Signal Monitor · Home Assistant · 1.2.0 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -11,7 +11,7 @@ function identify(state) {
   const name = state.entity_id + " " + (a.friendly_name || "");
   const signal = a.device_class === "signal_strength" ||
     /rssi|signal[_ -]?(strength|stärke|quality|qualität)|link[_ -]?quality|(?:^|[\W_])lqi(?:$|[\W_])/i.test(name);
-  if (unit === "dbm" && (signal || !/power|leistung|transmit/i.test(name))) return "dbm";
+  if (unit === "dbm" && signal) return "dbm";
   if (!unit && /rssi/i.test(name)) return "dbm";
   if (unit === "%" && signal) return "percent";
   if (unit === "lqi" || (!unit && /link[_ -]?quality|(?:^|[\W_])lqi(?:$|[\W_])/i.test(name))) return "lqi";
@@ -36,11 +36,33 @@ function measure(id, label, raw, type, fallbackUnit = "") {
   const n = Number(raw);
   const numeric = (typeof raw === "number" || (typeof raw === "string" && raw.trim() !== "")) && Number.isFinite(n);
   const rank = numeric && profile?.valid(n) ? profile.limits.filter(limit => n >= limit).length : -1;
-  const reading = numeric ? [raw, profile?.unit || fallbackUnit].filter(Boolean).join(" ") : "—";
-  return {id, label, rank, reading};
+  const reading = numeric ? [String(raw), profile?.unit || fallbackUnit].filter(Boolean).join(" ") : "—";
+  return {id, label, rank, reading, type};
 }
 
-function deviceRows(hass, selection, registry = {}) {
+function automationDevices(hass, registry) {
+  const installed = new Set();
+  const excluded = new Set();
+  const personal = /(?:^|[^a-z0-9])(?:iphone\d*|ipad\d*|macbook\w*|imac|desktop|laptop|notebook|smartphone|handy|tablet|pc|pixel [0-9]+|galaxy (?:s\d+|a\d+|tab)|windows|android phone)(?:$|[^a-z0-9])/i;
+  for (const [id, entry] of Object.entries(hass.entities || {})) {
+    const key = entry.device_id;
+    if (!key) continue;
+    const d = registry[key] || hass.devices?.[key] || {};
+    const name = [d.model,d.name,d.name_by_user].join(" ");
+    if (entry.platform === "mobile_app" || d.entry_type === "service" || personal.test(name)) excluded.add(key);
+    const domain = id.split(".")[0];
+    const kind = hass.states[id]?.attributes.device_class;
+    if (/^(climate|light|switch|cover|lock|valve|fan|siren|water_heater|humidifier)$/.test(domain) ||
+        /^(zha|zwave_js|deconz|matter|bthome|homematicip_local|homematic|esphome|shelly|tasmota)$/.test(entry.platform) ||
+        /^(temperature|humidity|moisture|motion|opening|window|door|occupancy|smoke|illuminance|carbon_dioxide|gas|water|energy|power|vibration|pressure)$/.test(kind) ||
+        (d.identifiers || []).some(([domain, v]) => domain === "mqtt" && /^zigbee2mqtt[_:-]/i.test(v))) installed.add(key);
+  }
+  for (const key of excluded) installed.delete(key);
+  return {installed, excluded};
+}
+
+function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
+  const {installed, excluded} = automationDevices(hass, registry);
   const groups = new Map();
   for (const id of new Set(selection || Object.keys(hass.states))) {
     const state = hass.states[id];
@@ -48,6 +70,7 @@ function deviceRows(hass, selection, registry = {}) {
     const a = state.attributes;
     const entity = hass.entities?.[id];
     const key = entity?.device_id || id;
+    if (excluded.has(key) || (!selection && !installed.has(key))) continue;
     const metadata = registry[key];
     const device = hass.devices?.[key] || metadata;
     const kinds = new Set();
@@ -58,7 +81,7 @@ function deviceRows(hass, selection, registry = {}) {
     const label = a.friendly_name || id;
     if (id.startsWith("sensor.")) {
       const type = identify(state);
-      if (type || selection) measures.push(measure(id, label, state.state, type, a.unit_of_measurement));
+      if (type) measures.push(measure(id, label, state.state, type, a.unit_of_measurement));
       if (type && /(?:^|[\W_])(?:wi[_ -]?fi|wlan)(?:$|[\W_])/i.test(id + " " + label)) kinds.add("WLAN");
     }
     for (const [attribute, raw] of Object.entries(a)) {
@@ -76,12 +99,24 @@ function deviceRows(hass, selection, registry = {}) {
     let group = groups.get(key);
     if (!group) {
       group = {name: device?.name_by_user || device?.name || label, area: device?.area_id,
-        kinds: new Set(), values: []};
+        kinds: new Set(), values: [], detailId: id};
       groups.set(key, group);
     }
     group.area ||= entity?.area_id;
     for (const kind of kinds) group.kinds.add(kind);
     group.values.push(...measures);
+  }
+  for (const device of zhaDevices) {
+    if (device.active_coordinator || device.available === false) continue;
+    const key = device.device_reg_id || device.device_id ||
+      device.entities?.map(e => hass.entities?.[e.entity_id]?.device_id).find(Boolean);
+    const group = groups.get(key);
+    if (!group) continue;
+    for (const [field, type] of [["rssi","dbm"], ["lqi","lqi"]]) {
+      if (group.values.some(v => v.type === type && v.rank >= 0)) continue;
+      const sample = measure(group.detailId, "ZHA · " + field.toUpperCase(), device[field], type);
+      if (sample.rank >= 0) group.values.push(sample);
+    }
   }
   return Array.from(groups.values(), group => ({
     name: group.name, room: hass.areas?.[group.area]?.name || "Ohne Raum",
@@ -141,11 +176,28 @@ class ModernSignalMonitor extends HTMLElement {
     if (value.connection && value.callWS && this.registryConnection !== value.connection) {
       const connection = this.registryConnection = value.connection;
       this.registry = {};
+      this.zhaDevices = [];
+      this.nextZhaRead = 0;
       value.callWS({type:"config/device_registry/list"}).then(devices => {
         if (this.registryConnection !== connection) return;
         this.registry = Object.fromEntries(devices.map(device => [device.id,device]));
         this.render();
       }).catch(() => { /* The dashboard registry remains available as a fallback. */ });
+    }
+    if (value.callWS && value.config?.components?.includes("zha") && Date.now() >= (this.nextZhaRead || 0)) {
+      const connection = value.connection;
+      this.nextZhaRead = Infinity;
+      value.callWS({type:"zha/devices"}).then(devices => {
+        if (this.home.connection !== connection) return;
+        this.zhaDevices = Array.isArray(devices) ? devices : [];
+        this.nextZhaRead = Date.now() + 60000;
+        this.render();
+      }).catch(() => {
+        if (this.home.connection !== connection) return;
+        this.zhaDevices = [];
+        this.nextZhaRead = Date.now() + 300000;
+        this.render();
+      });
     }
     this.render();
   }
@@ -153,7 +205,7 @@ class ModernSignalMonitor extends HTMLElement {
   render() {
     if (!this.home || !this.config) return;
     const hass = this.home;
-    const rows = deviceRows(hass, this.config.entities, this.registry);
+    const rows = deviceRows(hass, this.config.entities, this.registry, this.zhaDevices);
     const signature = JSON.stringify(rows);
     if (signature === this.signature) return;
     this.signature = signature;
@@ -202,7 +254,7 @@ class ModernSignalMonitor extends HTMLElement {
           }));
           values.append(item);
         }
-        if (!row.values.length) values.append(element("small","","Kein Signalwert"));
+        if (!row.values.length) values.append(element("small","","Kein Messwert gemeldet"));
         button.append(bars,name,values);
         list.append(button);
       }
