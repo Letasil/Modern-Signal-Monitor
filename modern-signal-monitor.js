@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.0.0 */
+/* Modern Signal Monitor · Home Assistant · 1.1.0 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -11,10 +11,86 @@ function identify(state) {
   const name = state.entity_id + " " + (a.friendly_name || "");
   const signal = a.device_class === "signal_strength" ||
     /rssi|signal[_ -]?(strength|stärke|quality|qualität)|link[_ -]?quality|(?:^|[\W_])lqi(?:$|[\W_])/i.test(name);
-  if (unit === "dbm" && signal) return "dbm";
+  if (unit === "dbm" && (signal || !/power|leistung|transmit/i.test(name))) return "dbm";
+  if (!unit && /rssi/i.test(name)) return "dbm";
   if (unit === "%" && signal) return "percent";
   if (unit === "lqi" || (!unit && /link[_ -]?quality|(?:^|[\W_])lqi(?:$|[\W_])/i.test(name))) return "lqi";
 }
+const connections = [
+  ["Matter", /^(matter)$/i], ["Zigbee", /^(zigbee|zigbee2mqtt|zha|deconz)$/i],
+  ["WLAN", /^(wi[-_ ]?fi|wlan|wireless lan)$/i], ["Thread", /^(thread|openthread)$/i],
+  ["Bluetooth", /^(bluetooth(?:_le)?|ble|bthome)$/i], ["Z-Wave", /^(zwave_js|z[-_ ]?wave)$/i],
+  ["Ethernet", /^ethernet$/i]
+];
+
+function collectKinds(target, values) {
+  for (const value of values) {
+    for (const [kind, pattern] of connections) {
+      if (typeof value === "string" && pattern.test(value.trim())) target.add(kind);
+    }
+  }
+}
+
+function measure(id, label, raw, type, fallbackUnit = "") {
+  const profile = profiles[type];
+  const n = Number(raw);
+  const numeric = (typeof raw === "number" || (typeof raw === "string" && raw.trim() !== "")) && Number.isFinite(n);
+  const rank = numeric && profile?.valid(n) ? profile.limits.filter(limit => n >= limit).length : -1;
+  const reading = numeric ? [raw, profile?.unit || fallbackUnit].filter(Boolean).join(" ") : "—";
+  return {id, label, rank, reading};
+}
+
+function deviceRows(hass, selection, registry = {}) {
+  const groups = new Map();
+  for (const id of new Set(selection || Object.keys(hass.states))) {
+    const state = hass.states[id];
+    if (!state) continue;
+    const a = state.attributes;
+    const entity = hass.entities?.[id];
+    const key = entity?.device_id || id;
+    const metadata = registry[key];
+    const device = hass.devices?.[key] || metadata;
+    const kinds = new Set();
+    collectKinds(kinds, [entity?.platform, a.connection_type, a.network_type, a.transport, a.protocol,
+      ...((metadata || device)?.connections || []).map(pair => pair[0]), ...((metadata || device)?.identifiers || []).map(pair => pair[0])]);
+    if (((metadata || device)?.identifiers || []).some(([domain, value]) => domain === 'mqtt' && /^zigbee2mqtt[_:-]/i.test(value))) kinds.add('Zigbee');
+    const measures = [];
+    const label = a.friendly_name || id;
+    if (id.startsWith("sensor.")) {
+      const type = identify(state);
+      if (type || selection) measures.push(measure(id, label, state.state, type, a.unit_of_measurement));
+      if (type && /(?:^|[\W_])(?:wi[_ -]?fi|wlan)(?:$|[\W_])/i.test(id + " " + label)) kinds.add("WLAN");
+    }
+    for (const [attribute, raw] of Object.entries(a)) {
+      const field = attribute.toLowerCase().replace(/[ -]/g, "_");
+      let type;
+      if (/^(?:(?:wifi|wlan|ble|bluetooth|zigbee)_)?rssi(?:_(?:device|peer|dbm))?$/.test(field) ||
+          /^(?:wifi_)?signal_strength_dbm$/.test(field)) type = "dbm";
+      if (/^(?:lqi|link_?quality|zigbee_lqi)$/.test(field)) type = "lqi";
+      if (/^(?:wifi_)?signal_(?:strength|quality)_(?:pct|percent)$/.test(field)) type = "percent";
+      if (!type) continue;
+      measures.push(measure(id, attribute, raw, type));
+      collectKinds(kinds, [field.split("_")[0]]);
+    }
+    if (!measures.length && !(entity?.device_id && kinds.size)) continue;
+    let group = groups.get(key);
+    if (!group) {
+      group = {name: device?.name_by_user || device?.name || label, area: device?.area_id,
+        kinds: new Set(), values: []};
+      groups.set(key, group);
+    }
+    group.area ||= entity?.area_id;
+    for (const kind of kinds) group.kinds.add(kind);
+    group.values.push(...measures);
+  }
+  return Array.from(groups.values(), group => ({
+    name: group.name, room: hass.areas?.[group.area]?.name || "Ohne Raum",
+    category: Array.from(group.kinds).sort().join(" · ") || "Anbindung unbekannt",
+    values: group.values,
+    rank: Math.min(4, ...group.values.filter(v => v.rank >= 0).map(v => v.rank))
+  })).sort((a,b) => a.room.localeCompare(b.room,"de") || a.rank - b.rank || a.name.localeCompare(b.name,"de"));
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   node.className = className;
@@ -33,9 +109,12 @@ const style = `
   .metrics { flex-wrap:wrap;margin:15px 0;color:#bacad7;font-size:13px; }
   section { padding:6px 10px;border:1px solid #ffffff20;border-radius:18px;background:linear-gradient(145deg,#ffffff15,#ffffff08); }
   h3 { margin:10px 3px 6px;color:#adcbc9;font-size:13px; }
-  button { width:100%;padding:10px;margin:4px 0;background:linear-gradient(145deg,#ffffff17,#ffffff09);border:1px solid #ffffff23;border-radius:11px;box-shadow:inset 0 1px #ffffff10;color:inherit;text-align:left;font:inherit;cursor:pointer; }
+  .row { width:100%;padding:10px;margin:4px 0;background:linear-gradient(145deg,#ffffff17,#ffffff09);border:1px solid #ffffff23;border-radius:11px;box-shadow:inset 0 1px #ffffff10;color:inherit;text-align:left;font:inherit;cursor:pointer; }
   button:hover,button:focus-visible { border-color:#72f0d9; }
   .name { flex:1;min-width:0;overflow-wrap:anywhere; }
+  .values { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;max-width:60%; }
+  .value { background:#ffffff0e;border:1px solid #ffffff24;border-radius:8px;padding:5px 7px;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;max-width:100%; }
+  .name small,.label {color:#bacad7;font-size:11px;}
   .reading { text-align:right;font-variant-numeric:tabular-nums; }
   small { display:block;color:var(--tone); }
   .bars { display:flex;align-items:flex-end;gap:2px;height:21px;color:var(--tone); }
@@ -50,38 +129,31 @@ class ModernSignalMonitor extends HTMLElement {
   }
   setConfig(config) {
     if (config.entities !== undefined && (!Array.isArray(config.entities) ||
-        config.entities.some(id => typeof id !== "string" || !id.startsWith("sensor.")))) {
-      throw new Error("entities muss eine Liste von Sensor-IDs sein.");
+        config.entities.some(id => typeof id !== "string" || !/^\w+\.\w+$/.test(id)))) {
+      throw new Error("entities muss eine Liste von Entitäts-IDs sein.");
     }
     this.config = config;
     this.signature = null;
     this.render();
   }
-  set hass(value) { this.home = value; this.render(); }
+  set hass(value) {
+    this.home = value;
+    if (value.connection && value.callWS && this.registryConnection !== value.connection) {
+      const connection = this.registryConnection = value.connection;
+      this.registry = {};
+      value.callWS({type:"config/device_registry/list"}).then(devices => {
+        if (this.registryConnection !== connection) return;
+        this.registry = Object.fromEntries(devices.map(device => [device.id,device]));
+        this.render();
+      }).catch(() => { /* The dashboard registry remains available as a fallback. */ });
+    }
+    this.render();
+  }
   getCardSize() { return 2 + (this.count || 0); }
   render() {
     if (!this.home || !this.config) return;
     const hass = this.home;
-    const rows = [];
-    const ids = this.config.entities || Object.keys(hass.states);
-    for (const id of new Set(ids)) {
-      if (!id.startsWith("sensor.")) continue;
-      const state = hass.states[id];
-      if (!state) continue;
-      const type = identify(state);
-      if (!type && !this.config.entities) continue;
-      const profile = profiles[type];
-      const raw = String(state.state).trim();
-      const n = raw === "" ? NaN : Number(raw);
-      const valid = Number.isFinite(n) && profile?.valid(n);
-      const rank = valid ? profile.limits.filter(limit => n >= limit).length : -1;
-      const entity = hass.entities?.[id];
-      const area = entity?.area_id || hass.devices?.[entity?.device_id]?.area_id;
-      const unit = profile?.unit || state.attributes.unit_of_measurement || "";
-      const reading = Number.isFinite(n) ? [raw, unit].filter(Boolean).join(" ") : "—";
-      rows.push({ id, name: state.attributes.friendly_name || id, room: hass.areas?.[area]?.name || "Ohne Raum", rank, reading });
-    }
-    rows.sort((a,b) => a.room.localeCompare(b.room,"de") || a.rank - b.rank || a.name.localeCompare(b.name,"de"));
+    const rows = deviceRows(hass, this.config.entities, this.registry);
     const signature = JSON.stringify(rows);
     if (signature === this.signature) return;
     this.signature = signature;
@@ -99,29 +171,39 @@ class ModernSignalMonitor extends HTMLElement {
       card.append(element("p","empty","Keine Funksensoren gefunden. Prüfe die aktivierten Signalstärke- oder Linkquality-Sensoren in Home Assistant."));
     } else {
       const weak = rows.filter(row => row.rank === 0).length;
-      card.append(element("div","metrics", rows.length + (rows.length === 1 ? " Messwert" : " Messwerte") + " · " + weak + " schwach"));
+      card.append(element("div","metrics", rows.length + (rows.length === 1 ? " Gerät" : " Geräte") + " · " + weak + " schwach"));
       const list = element("section","");
       let previousRoom;
       for (const row of rows) {
         if (previousRoom !== row.room) list.append(element("h3","",row.room));
         previousRoom = row.room;
-        const button = element("button","row");
-        button.type = "button";
+        const button = element("div","row");
         button.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][row.rank] || "#bacad7");
         const bars = element("span","bars");
         bars.setAttribute("aria-hidden","true");
         for (let i = 0; i < 4; i++) {
           const bar = element("i","");
           bar.style.height = (6 + 5*i) + "px";
-          bar.style.opacity = i <= row.rank ? "1" : ".2";
+          bar.style.opacity = row.rank < 4 && i <= row.rank ? "1" : ".2";
           bars.append(bar);
         }
-        const reading = element("span","reading",row.reading);
-        reading.append(element("small","",grades[row.rank] || "Ohne Bewertung"));
-        button.append(bars,element("span","name",row.name),reading);
-        button.onclick = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
-          bubbles:true, composed:true, detail:{entityId:row.id}
-        }));
+        const name = element("span","name",row.name);
+        name.append(element("small","",row.category));
+        const values = element("div","values");
+        for (const value of row.values) {
+          const item = element("button","value reading");
+          item.type = "button";
+          item.title = value.label;
+          if (row.values.length > 1) item.append(element("small","label",value.label));
+          item.append(element("span","",value.reading),element("small","",grades[value.rank] || "Ohne Bewertung"));
+          item.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][value.rank] || "#bacad7");
+          item.onclick = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
+            bubbles:true, composed:true, detail:{entityId:value.id}
+          }));
+          values.append(item);
+        }
+        if (!row.values.length) values.append(element("small","","Kein Signalwert"));
+        button.append(bars,name,values);
         list.append(button);
       }
       card.append(list);
