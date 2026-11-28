@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.2.0 */
+/* Modern Signal Monitor · Home Assistant · 1.3.0 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -99,7 +99,7 @@ function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
     let group = groups.get(key);
     if (!group) {
       group = {name: device?.name_by_user || device?.name || label, area: device?.area_id,
-        kinds: new Set(), values: [], detailId: id};
+        kinds: new Set(), values: [], detailId: id, deviceId: entity?.device_id};
       groups.set(key, group);
     }
     group.area ||= entity?.area_id;
@@ -119,6 +119,7 @@ function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
     }
   }
   return Array.from(groups.values(), group => ({
+    deviceId: group.deviceId,
     name: group.name, room: hass.areas?.[group.area]?.name || "Ohne Raum",
     category: Array.from(group.kinds).sort().join(" · ") || "Anbindung unbekannt",
     values: group.values,
@@ -146,6 +147,7 @@ const style = `
   h3 { margin:10px 3px 6px;color:#adcbc9;font-size:13px; }
   .row { width:100%;padding:10px;margin:4px 0;background:linear-gradient(145deg,#ffffff17,#ffffff09);border:1px solid #ffffff23;border-radius:11px;box-shadow:inset 0 1px #ffffff10;color:inherit;text-align:left;font:inherit;cursor:pointer; }
   button:hover,button:focus-visible { border-color:#72f0d9; }
+  .row[data-device] { touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
   .name { flex:1;min-width:0;overflow-wrap:anywhere; }
   .values { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;max-width:60%; }
   .value { background:#ffffff0e;border:1px solid #ffffff24;border-radius:8px;padding:5px 7px;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;max-width:100%; }
@@ -160,7 +162,47 @@ class ModernSignalMonitor extends HTMLElement {
   static getStubConfig() { return { title: "Funksignale" }; }
   constructor() {
     super();
-    this.attachShadow({ mode: "open" });
+    const root = this.attachShadow({ mode: "open" });
+    root.addEventListener("pointerdown", event => {
+      this.cancelPress();
+      this.held = false;
+      const row = event.target.closest(".row[data-device]");
+      if (!row || !event.isPrimary || event.button !== 0) return;
+      this.press = {pointer: event.pointerId, x: event.clientX, y: event.clientY};
+      this.holdTimer = setTimeout(() => {
+        this.held = true;
+        this.cancelPress();
+        window.location.assign("/config/devices/device/" + encodeURIComponent(row.dataset.device));
+      }, 600);
+    });
+    root.addEventListener("pointermove", event => {
+      if (event.pointerId === this.press?.pointer &&
+          Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y) > 10) this.cancelPress();
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      root.host.addEventListener(type, event => {
+        if (event.pointerId === this.press?.pointer) this.cancelPress();
+      }, true);
+    }
+    this.addEventListener("pointerleave", () => this.cancelPress());
+    root.addEventListener("contextmenu", event => {
+      if ((this.press || this.held) && event.target.closest(".row[data-device]")) event.preventDefault();
+    });
+    root.addEventListener("click", event => {
+      if (this.held && event.detail !== 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.held = false;
+      }
+    }, true);
+  }
+  cancelPress() {
+    clearTimeout(this.holdTimer);
+    this.press = null;
+  }
+  disconnectedCallback() {
+    this.cancelPress();
+    this.held = false;
   }
   setConfig(config) {
     if (config.entities !== undefined && (!Array.isArray(config.entities) ||
@@ -207,7 +249,7 @@ class ModernSignalMonitor extends HTMLElement {
     const hass = this.home;
     const rows = deviceRows(hass, this.config.entities, this.registry, this.zhaDevices);
     const signature = JSON.stringify(rows);
-    if (signature === this.signature) return;
+    if (signature === this.signature || this.press) return;
     this.signature = signature;
     this.count = rows.length;
     const css = element("style", "", style);
@@ -230,6 +272,10 @@ class ModernSignalMonitor extends HTMLElement {
         if (previousRoom !== row.room) list.append(element("h3","",row.room));
         previousRoom = row.room;
         const button = element("div","row");
+        if (row.deviceId) {
+          button.dataset.device = row.deviceId;
+          button.title = "Gedrückt halten, um die Geräteinformationen zu öffnen";
+        }
         button.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][row.rank] || "#bacad7");
         const bars = element("span","bars");
         bars.setAttribute("aria-hidden","true");
