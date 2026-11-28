@@ -1,5 +1,5 @@
 # Modern Signal Monitor
-[![GitHub release](https://img.shields.io/github/v/release/Letasil/modern-thermostat?label=Latest%20Release)](https://github.com/Letasil/modern-thermostat/releases)
+[![GitHub release](https://img.shields.io/github/v/release/Letasil/modern-signal-monitor?label=Latest%20Release)](https://github.com/Letasil/modern-signal-monitor/releases)
 
 Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Pro Gerät siehst du die Anbindung und die gemeldeten Signalwerte mit Bewertung.
 
