@@ -2,6 +2,8 @@
 
 Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Pro Gerät siehst du die Anbindung und die gemeldeten Signalwerte mit Bewertung.
 
+Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die Home-Assistant-Geräteseite zu öffnen. Ein kurzer Klick auf einen Messwert öffnet dessen Entitätsdetails. Für die Geräteseite braucht die Entität eine Geräte-ID.
+
 Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-sphere.eu/).
 
 ## Installation
@@ -9,7 +11,7 @@ Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-
 ### Manuell
 
 1. Kopiere `modern-signal-monitor.js` nach `/config/www/modern-signal-monitor.js`.
-2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.2.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
+2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.3.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
 3. Füge im Dashboard eine manuelle Karte mit folgender Konfiguration hinzu.
 
 ```yaml
@@ -53,6 +55,6 @@ Die Grenzen sind Orientierungswerte für die Anzeige. dBm beschreibt Empfangslei
 
 Es gilt jeweils die höchste erreichte Stufe. Fehlende oder unbekannte Messwerte erscheinen als **— / Ohne Bewertung**. Bei unklarer Skala oder Werten außerhalb des unterstützten Bereichs bleibt ein numerischer Rohwert sichtbar. Unterstützt werden negative dBm-Werte, 0–100 % und LQI 0–255.
 
-## Release 1.2.0
+## Release 1.3.0
 
-Die Karte läuft ohne Build-Schritt. Für ein GitHub-Release den gewünschten Commit mit `v1.2.0` taggen und die unveränderte Datei `modern-signal-monitor.js` als Release-Anhang verwenden. `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis des Repositorys.
+Die Karte läuft ohne Build-Schritt. Für ein GitHub-Release den gewünschten Commit mit `v1.3.0` taggen und die unveränderte Datei `modern-signal-monitor.js` als Release-Anhang verwenden. `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis des Repositorys.
