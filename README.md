@@ -8,11 +8,9 @@ Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensore
 
 <img width="1613" height="365" alt="grafik" src="https://github.com/user-attachments/assets/f883b707-6eed-468a-a3c6-4ee204f88952" />
 
-Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Der Gerätename steht links. Rechts erscheinen die bewerteten Messwerte in Kurzform, etwa **RSSI · −72 dBm** und **LQI · 145**.
+Die Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Der Gerätename steht links. Rechts erscheinen die bewerteten Messwerte in Kurzform, etwa **RSSI · −72 dBm** und **LQI · 145**.
 
 Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die Home-Assistant-Geräteseite zu öffnen. Ein kurzer Klick auf einen Messwert öffnet dessen Entitätsdetails. Für die Geräteseite braucht die Entität eine Geräte-ID.
-
-Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-sphere.eu/).
 
 ## Installation
 
