@@ -1,6 +1,13 @@
 # Modern Signal Monitor
 [![GitHub release](https://img.shields.io/github/v/release/Letasil/modern-signal-monitor?label=Latest%20Release)](https://github.com/Letasil/modern-signal-monitor/releases)
 
+Modern-Batterie-Monitor ist eine responsive Lovelace-Karte für batteriebetriebene Smart-Home-Geräte. Das erste Release erkennt Batterie-Prozentwerte und Binärsensoren, ordnet Geräte ihren Räumen zu und zeigt Warnungen übersichtlich im Dashboard.
+
+## Screenshots
+
+<img width="1613" height="365" alt="grafik" src="https://github.com/user-attachments/assets/f883b707-6eed-468a-a3c6-4ee204f88952" />
+
+
 Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Pro Gerät siehst du die Anbindung und die gemeldeten Signalwerte mit Bewertung.
 
 Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die Home-Assistant-Geräteseite zu öffnen. Ein kurzer Klick auf einen Messwert öffnet dessen Entitätsdetails. Für die Geräteseite braucht die Entität eine Geräte-ID.
