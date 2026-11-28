@@ -11,7 +11,7 @@ Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensore
 
 Die Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Der Gerätename steht links. Rechts erscheinen die bewerteten Messwerte in Kurzform, etwa **RSSI · −72 dBm** und **LQI · 145**.
 
-Klicke auf den Raumnamen, um die Geräte ein- oder auszublenden. Mit **Alle aufklappen** und **Alle zuklappen** schaltest du alle Räume um. Türkis markiert offene Räume, gelb die Anzahl schwacher Geräte. Die Auswahl bleibt bei neuen Messwerten erhalten.
+Klicke auf den Raumnamen, um die Geräte ein- oder auszublenden. Mit **Alle aufklappen** und **Alle zuklappen** schaltest du alle Räume um. Der aktive Filter und der passende Sammelschalter haben eine grüne Kontur. Geschlossene Räume mit schwachem Signal tragen eine gelbe Kennzeichnung. Die Filter zeigen alle Geräte, Geräte mit schwachem Signal oder Geräte ohne Raum. Die Auswahl bleibt bei neuen Messwerten erhalten.
 
 Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die Home-Assistant-Geräteseite zu öffnen. Ein kurzer Klick auf einen Messwert öffnet dessen Entitätsdetails. Für die Geräteseite braucht die Entität eine Geräte-ID.
 
@@ -20,7 +20,7 @@ Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die
 ### Manuell
 
 1. Kopiere `modern-signal-monitor.js` nach `/config/www/modern-signal-monitor.js`.
-2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.3.1` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
+2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.4.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
 3. Füge im Dashboard eine manuelle Karte mit folgender Konfiguration hinzu.
 
 ```yaml
@@ -33,7 +33,7 @@ title: Funksignale
 
 Alternativ kannst du das Repository per Link hinzufügen.
 
-Öffne **Einstellungen → Marketplace → Über Link hinzufügen** und gib `https://github.com/Letasil/Modern-Signal-Monitor` ein. Wähle bei Bedarf den Typ **Dashboard** und installiere die Karte. Verfügbare neue Versionen erscheinen unter **Einstellungen → Updates**.
+Öffne **Einstellungen → Marketplace → Über Link hinzufügen** und gib `https://github.com/Letasil/Modern-Signal-Monitor` ein. Wähle bei Bedarf den Typ **Dashboard** und installiere die Karte. Der Marketplace legt für die installierte Karte eine Update-Entität an. Sobald er eine neue Version erkennt, erscheint sie unter **Einstellungen → Updates** und lässt sich dort herunterladen und installieren. Für per Link hinzugefügte Repositories muss GitHub im Marketplace verbunden sein.
 
 ### HACS
 > [!NOTE]
@@ -69,6 +69,6 @@ Die Grenzen sind Orientierungswerte für die Anzeige. dBm beschreibt Empfangslei
 
 Es gilt jeweils die höchste erreichte Stufe. Fehlende oder unbekannte Messwerte erscheinen als **— / Ohne Bewertung**. Bei unklarer Skala oder Werten außerhalb des unterstützten Bereichs bleibt ein numerischer Rohwert sichtbar. Unterstützt werden negative dBm-Werte, 0–100 % und LQI 0–255.
 
-## Release 1.3.1
+## Release 1.4.0
 
 Die Karte läuft ohne Build-Schritt. `VERSION.txt`, `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis. Der Workflow in `.github/workflows/validate.yml` prüft die Release-Dateien. `.github/workflows/release.yml` veröffentlicht beim Push eines passenden Versions-Tags die vollständige Kartendatei als Release-Anhang.
