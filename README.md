@@ -1,7 +1,8 @@
 # Modern Signal Monitor
 [![GitHub release](https://img.shields.io/github/v/release/Letasil/modern-signal-monitor?label=Latest%20Release)](https://github.com/Letasil/modern-signal-monitor/releases)
 
-Modern-Signal-Monitor ist eine responsive Lovelace-Karte für Smart-Home-Geräte von [SmartSphere](https://www.smart-sphere.eu/)
+Modern Signal Monitor ist eine responsive Lovelace-Karte von [SmartSphere](https://www.smart-sphere.eu/) für Home Assistant.
+
 Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Pro Gerät siehst du die Anbindung und die gemeldeten Signalwerte mit Bewertung.
 
 ## Screenshots
@@ -10,6 +11,8 @@ Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensore
 
 Die Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Der Gerätename steht links. Rechts erscheinen die bewerteten Messwerte in Kurzform, etwa **RSSI · −72 dBm** und **LQI · 145**.
 
+Klicke auf den Raumnamen, um die Geräte ein- oder auszublenden. Mit **Alle aufklappen** und **Alle zuklappen** schaltest du alle Räume um. Türkis markiert offene Räume, gelb die Anzahl schwacher Geräte. Die Auswahl bleibt bei neuen Messwerten erhalten.
+
 Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die Home-Assistant-Geräteseite zu öffnen. Ein kurzer Klick auf einen Messwert öffnet dessen Entitätsdetails. Für die Geräteseite braucht die Entität eine Geräte-ID.
 
 ## Installation
@@ -17,7 +20,7 @@ Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die
 ### Manuell
 
 1. Kopiere `modern-signal-monitor.js` nach `/config/www/modern-signal-monitor.js`.
-2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.3.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
+2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.3.1` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
 3. Füge im Dashboard eine manuelle Karte mit folgender Konfiguration hinzu.
 
 ```yaml
@@ -28,13 +31,13 @@ title: Funksignale
 ### Home Assistant Marketplace
 [![Open your Home Assistant instance and open this repository in HACS or the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Letasil&repository=modern-signal-monitor&category=plugin)
 
-## Oder
+Alternativ kannst du das Repository per Link hinzufügen.
 
 Öffne **Einstellungen → Marketplace → Über Link hinzufügen** und gib `https://github.com/Letasil/Modern-Signal-Monitor` ein. Wähle bei Bedarf den Typ **Dashboard** und installiere die Karte. Verfügbare neue Versionen erscheinen unter **Einstellungen → Updates**.
 
 ### HACS
 > [!NOTE]
-> HACS ist ein Community-Store eines Drittanbieters und standardmäßig nicht in Home Assistant enthalten..
+> Bei Home Assistant bis einschließlich 2026.10 kannst du die Karte über HACS installieren.
 
 Füge `https://github.com/Letasil/Modern-Signal-Monitor` als benutzerdefiniertes Dashboard-Repository hinzu und lade die Karte herunter. Prüfe den Ressourceneintrag `/hacsfiles/Modern-Signal-Monitor/modern-signal-monitor.js` (JavaScript-Modul) und lade das Dashboard neu.
 
@@ -66,6 +69,6 @@ Die Grenzen sind Orientierungswerte für die Anzeige. dBm beschreibt Empfangslei
 
 Es gilt jeweils die höchste erreichte Stufe. Fehlende oder unbekannte Messwerte erscheinen als **— / Ohne Bewertung**. Bei unklarer Skala oder Werten außerhalb des unterstützten Bereichs bleibt ein numerischer Rohwert sichtbar. Unterstützt werden negative dBm-Werte, 0–100 % und LQI 0–255.
 
-## Release 1.3.0
+## Release 1.3.1
 
-Die Karte läuft ohne Build-Schritt. Für ein GitHub-Release den gewünschten Commit mit `v1.3.0` taggen und die unveränderte Datei `modern-signal-monitor.js` als Release-Anhang verwenden. `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis des Repositorys.
+Die Karte läuft ohne Build-Schritt. `VERSION.txt`, `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis. Der Workflow in `.github/workflows/validate.yml` prüft die Release-Dateien. `.github/workflows/release.yml` veröffentlicht beim Push eines passenden Versions-Tags die vollständige Kartendatei als Release-Anhang.

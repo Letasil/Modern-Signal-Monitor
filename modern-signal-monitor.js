@@ -156,6 +156,21 @@ const style = `
   .metrics { flex-wrap:wrap;margin:15px 0;color:#bacad7;font-size:13px; }
   section { padding:6px 10px;border:1px solid #ffffff20;border-radius:18px;background:linear-gradient(145deg,#ffffff15,#ffffff08); }
   h3 { margin:10px 3px 6px;color:#adcbc9;font-size:13px; }
+  .actions { display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px; }
+  .actions button, summary { border:1px solid #ffffff30;border-radius:11px;color:inherit;background:linear-gradient(145deg,#ffffff19,#ffffff09);cursor:pointer; }
+  .actions button { padding:7px 12px;font:inherit; }
+  .actions button:enabled { color:#a6eee3;border-color:#72f0d950; }
+  .actions button:disabled { opacity:.45;cursor:default; }
+  details { margin:7px 0; }
+  summary { display:flex;align-items:center;gap:10px;padding:10px;list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  summary::before { content:"▸";color:#a6eee3; }
+  details[open] > summary::before { content:"▾"; }
+  details[open] > summary { border-color:#72f0d966; }
+  summary:focus-visible { outline:2px solid #72f0d9; }
+  .room-count { margin-left:auto;font-size:12px;color:#c6d5df; }
+  .room-count.weak { color:#ffd580; }
+  .devices { margin:4px 0 8px 12px;padding-left:12px;border-left:1px solid #ffffff29; }
   .row { width:100%;padding:10px;margin:4px 0;background:linear-gradient(145deg,#ffffff17,#ffffff09);border:1px solid #ffffff23;border-radius:11px;box-shadow:inset 0 1px #ffffff10;color:inherit;text-align:left;font:inherit;cursor:pointer; }
   button:hover,button:focus-visible { border-color:#72f0d9; }
   .row[data-device] { touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
@@ -173,6 +188,7 @@ class ModernSignalMonitor extends HTMLElement {
   static getStubConfig() { return { title: "Funksignale" }; }
   constructor() {
     super();
+    this.closedRooms = new Set();
     const root = this.attachShadow({ mode: "open" });
     root.addEventListener("pointerdown", event => {
       this.cancelPress();
@@ -278,10 +294,50 @@ class ModernSignalMonitor extends HTMLElement {
       const weak = rows.filter(row => row.rank === 0).length;
       card.append(element("div","metrics", rows.length + (rows.length === 1 ? " Gerät" : " Geräte") + " · " + weak + " schwach"));
       const list = element("section","");
-      let previousRoom;
+      const actions = element("div","actions");
+      const expand = element("button","","Alle aufklappen");
+      const collapse = element("button","","Alle zuklappen");
+      expand.type = collapse.type = "button";
+      actions.append(expand,collapse);
+      card.append(actions);
+      const rooms = new Map();
+      const syncButtons = () => {
+        const entries = Array.from(rooms.values());
+        expand.disabled = entries.every(room => room.details.open);
+        collapse.disabled = entries.every(room => !room.details.open);
+      };
+      const setOpen = (name, open) => {
+        if (open) this.closedRooms.delete(name);
+        else this.closedRooms.add(name);
+        rooms.get(name).details.open = open;
+      };
+      for (const [control, open] of [[expand,true],[collapse,false]]) {
+        control.onclick = () => {
+          for (const name of rooms.keys()) setOpen(name,open);
+          syncButtons();
+        };
+      }
       for (const row of rows) {
-        if (previousRoom !== row.room) list.append(element("h3","",row.room));
-        previousRoom = row.room;
+        let room = rooms.get(row.room);
+        if (!room) {
+          const details = element("details","");
+          const summary = element("summary","",row.room);
+          const badge = element("span","room-count");
+          const devices = element("div","devices");
+          details.open = !this.closedRooms.has(row.room);
+          summary.append(badge);
+          summary.onclick = event => {
+            event.preventDefault();
+            setOpen(row.room,!details.open);
+            syncButtons();
+          };
+          details.append(summary,devices);
+          list.append(details);
+          room = {details,devices,badge,count:0,weak:0};
+          rooms.set(row.room,room);
+        }
+        room.count++;
+        if (row.rank === 0) room.weak++;
         const button = element("div","row");
         if (row.deviceId) {
           button.dataset.device = row.deviceId;
@@ -312,8 +368,14 @@ class ModernSignalMonitor extends HTMLElement {
         }
         if (!row.values.length) values.append(element("small","","Kein Messwert gemeldet"));
         button.append(bars,name,values);
-        list.append(button);
+        room.devices.append(button);
       }
+      for (const room of rooms.values()) {
+        room.badge.textContent = room.count + (room.count === 1 ? " Gerät" : " Geräte") +
+          (room.weak ? " · " + room.weak + " schwach" : "");
+        room.badge.classList.toggle("weak",room.weak > 0);
+      }
+      syncButtons();
       card.append(list);
     }
     this.shadowRoot.replaceChildren(css,card);

@@ -1,1 +1,35 @@
+name: Release-Dateien prüfen
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
 
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifest, Version und Kartendatei prüfen
+        run: |
+          node --check modern-signal-monitor.js
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const manifest = require('./hacs.json');
+          const version = fs.readFileSync('VERSION.txt', 'utf8').trim();
+          const card = fs.readFileSync(manifest.filename, 'utf8');
+          const readme = fs.readFileSync('README.md', 'utf8');
+          assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
+          assert.equal(manifest.filename, 'modern-signal-monitor.js');
+          assert.equal(manifest.content_in_root, true);
+          assert.ok(manifest.name.trim());
+          assert.ok(card.split('\n')[0].includes(' · ' + version + ' */'));
+          assert.ok(readme.includes('## Release ' + version));
+          if (process.env.GITHUB_REF_TYPE === 'tag') {
+            assert.equal(process.env.GITHUB_REF_NAME, 'v' + version);
+          }
+          NODE

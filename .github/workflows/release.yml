@@ -1,1 +1,32 @@
+name: Marketplace-Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
 
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
+  publish:
+    needs: validate
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kartendatei mit Versions-Tag veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r\n' < VERSION.txt)
+          tag="v$version"
+          asset=$(node -p 'require("./hacs.json").filename')
+          gh release create "$tag" "$asset" \
+            --target "$GITHUB_SHA" --title "Modern Signal Monitor $version" \
+            --generate-notes --latest
