@@ -16,8 +16,6 @@ Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-
 
 ## Installation
 
-[![Open your Home Assistant instance and open this repository in HACS or the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Letasil&repository=modern-signal-monitor&category=plugin)
-
 ### Manuell
 
 1. Kopiere `modern-signal-monitor.js` nach `/config/www/modern-signal-monitor.js`.
@@ -30,6 +28,7 @@ title: Funksignale
 ```
 
 ### Home Assistant Marketplace
+[![Open your Home Assistant instance and open this repository in HACS or the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Letasil&repository=modern-signal-monitor&category=plugin)
 
 Öffne **Einstellungen → Marketplace → Über Link hinzufügen** und gib `https://github.com/Letasil/Modern-Signal-Monitor` ein. Wähle bei Bedarf den Typ **Dashboard** und installiere die Karte. Verfügbare neue Versionen erscheinen unter **Einstellungen → Updates**.
 
