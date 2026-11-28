@@ -1,6 +1,8 @@
 # Modern Signal Monitor
 
-Home-Assistant-Dashboardkarte im Glasdesign von Modern-Batterie-Monitor. Sie gruppiert Funksensoren nach Raum und zeigt Messwert, Einheit, vier Signalbalken und eine Bewertung. Ein Klick auf einen Messwert öffnet die Home-Assistant-Entitätsdetails.
+Home-Assistant-Dashboardkarte im Glasdesign. Sie gruppiert Funksensoren nach Raum und zeigt Messwert, Einheit, vier Signalbalken und eine Bewertung. Ein Klick auf einen Messwert öffnet die Home-Assistant-Entitätsdetails.
+
+Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-sphere.eu/).
 
 ## Installation
 
