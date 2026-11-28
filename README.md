@@ -1,6 +1,6 @@
 # Modern Signal Monitor
 
-Home-Assistant-Dashboardkarte im Glasdesign. Sie gruppiert Funksensoren nach Raum und zeigt Messwert, Einheit, vier Signalbalken und eine Bewertung. Ein Klick auf einen Messwert öffnet die Home-Assistant-Entitätsdetails.
+Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Pro Gerät siehst du die Anbindung und die gemeldeten Signalwerte mit Bewertung.
 
 Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-sphere.eu/).
 
@@ -9,7 +9,7 @@ Mehr über SmartSphere erfährst du auf [www.smart-sphere.eu](https://www.smart-
 ### Manuell
 
 1. Kopiere `modern-signal-monitor.js` nach `/config/www/modern-signal-monitor.js`.
-2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.1.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
+2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.2.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
 3. Füge im Dashboard eine manuelle Karte mit folgender Konfiguration hinzu.
 
 ```yaml
@@ -17,13 +17,19 @@ type: custom:modern-signal-monitor
 title: Funksignale
 ```
 
+### Home Assistant Marketplace
+
+Öffne **Einstellungen → Marketplace → Über Link hinzufügen** und gib `https://github.com/Letasil/Modern-Signal-Monitor` ein. Wähle bei Bedarf den Typ **Dashboard** und installiere die Karte. Verfügbare neue Versionen erscheinen unter **Einstellungen → Updates**.
+
 ### HACS
 
 Füge `https://github.com/Letasil/Modern-Signal-Monitor` als benutzerdefiniertes Dashboard-Repository hinzu und lade die Karte herunter. Prüfe den Ressourceneintrag `/hacsfiles/Modern-Signal-Monitor/modern-signal-monitor.js` (JavaScript-Modul) und lade das Dashboard neu.
 
 ## Sensoren
 
-Standardmäßig erkennt die Karte aktivierte Sensorentitäten mit Geräteklasse `signal_strength` oder eindeutigen Signalbezeichnungen, etwa RSSI, Signalstärke oder Linkquality, und passender Einheit. Einheitenloses Linkquality wird als LQI auf einer Skala von 0 bis 255 interpretiert. Die Karte gruppiert alle Messwerte derselben Home-Assistant-Geräte-ID in einer Zeile. Sie verwendet den Raum des Geräts oder ersatzweise den einer zugehörigen Entität. Die Karte verwendet die aktuellen Zustände aus Home Assistant. Auch Attribute wie `rssi_device`, `rssi_peer`, `wifi_rssi` und `linkquality` werden bei Lichtern, Schaltern und anderen Entitäten gelesen. Die Karte zeigt erkannte Verbindungsarten wie Zigbee, WLAN, Bluetooth oder Matter am Gerät. Mehrere belegte Kategorien erscheinen gemeinsam. Erkannte Geräte ohne Messwert erscheinen mit **Kein Signalwert**. Bei fehlender Geräte-ID bleibt die Entität separat. Deaktivierte Entitäten ohne Zustand liefern keinen Messwert.
+Standardmäßig erkennt die Karte aktivierte Sensorentitäten mit Geräteklasse `signal_strength` oder eindeutigen Signalbezeichnungen, etwa RSSI, Signalstärke oder Linkquality, und passender Einheit. Einheitenloses Linkquality wird als LQI auf einer Skala von 0 bis 255 interpretiert. Die Karte gruppiert alle Messwerte derselben Home-Assistant-Geräte-ID in einer Zeile. Sie verwendet den Raum des Geräts oder ersatzweise den einer zugehörigen Entität. Die Karte verwendet die aktuellen Zustände aus Home Assistant. Auch Attribute wie `rssi_device`, `rssi_peer`, `wifi_rssi` und `linkquality` werden bei Lichtern, Schaltern und anderen Entitäten gelesen. Die Karte zeigt erkannte Verbindungsarten wie Zigbee, WLAN, Bluetooth oder Matter am Gerät. Mehrere belegte Kategorien erscheinen gemeinsam. Die automatische Auswahl berücksichtigt registrierte Automationsgeräte anhand ihrer Integration, Sensorart oder Aktorfunktion. Geräte der Companion App, erkennbare Handys, Tablets, PCs und reine Netzwerk-Clients bleiben ausgeblendet. Mit `entities` kannst du zusätzliche Signalentitäten ausdrücklich auswählen. Deaktivierte Entitäten ohne Zustand liefern keinen Messwert.
+
+**Zigbee-Thermostat ohne Wert?** Bei ZHA ergänzt die Karte fehlende RSSI- und LQI-Werte aus den letzten Gerätedaten des Koordinators, wenn dein Benutzer diese lesen darf. Bei Zigbee2MQTT prüfe auf der Geräteseite den Linkquality-Sensor und aktiviere ihn gegebenenfalls. Nach dem nächsten Funktelegramm kann ein Messwert vorliegen. Fehlt jede Messung, erscheint **Kein Messwert gemeldet**. Die Entfernung wird nicht zur Schätzung verwendet.
 
 Optional kannst du die Anzeige auf einzelne Sensoren beschränken. Ersetze die Beispiel-IDs durch deine eigenen.
 
@@ -47,6 +53,6 @@ Die Grenzen sind Orientierungswerte für die Anzeige. dBm beschreibt Empfangslei
 
 Es gilt jeweils die höchste erreichte Stufe. Fehlende oder unbekannte Messwerte erscheinen als **— / Ohne Bewertung**. Bei unklarer Skala oder Werten außerhalb des unterstützten Bereichs bleibt ein numerischer Rohwert sichtbar. Unterstützt werden negative dBm-Werte, 0–100 % und LQI 0–255.
 
-## Release 1.1.0
+## Release 1.2.0
 
-Die Karte läuft ohne Build-Schritt. Für ein GitHub-Release den gewünschten Commit mit `v1.1.0` taggen und die unveränderte Datei `modern-signal-monitor.js` als Release-Anhang verwenden. `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis des Repositorys.
+Die Karte läuft ohne Build-Schritt. Für ein GitHub-Release den gewünschten Commit mit `v1.2.0` taggen und die unveränderte Datei `modern-signal-monitor.js` als Release-Anhang verwenden. `hacs.json`, `README.md` und `modern-signal-monitor.js` liegen im Stammverzeichnis des Repositorys.
