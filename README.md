@@ -30,13 +30,13 @@ title: Funksignale
 ### Home Assistant Marketplace
 [![Open your Home Assistant instance and open this repository in HACS or the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Letasil&repository=modern-signal-monitor&category=plugin)
 
-## Or
+## Oder
 
 Öffne **Einstellungen → Marketplace → Über Link hinzufügen** und gib `https://github.com/Letasil/Modern-Signal-Monitor` ein. Wähle bei Bedarf den Typ **Dashboard** und installiere die Karte. Verfügbare neue Versionen erscheinen unter **Einstellungen → Updates**.
 
 ### HACS
 > [!NOTE]
-> HACS is a third-party community store and is not included in Home Assistant by default.
+> HACS ist ein Community-Store eines Drittanbieters und standardmäßig nicht in Home Assistant enthalten..
 
 Füge `https://github.com/Letasil/Modern-Signal-Monitor` als benutzerdefiniertes Dashboard-Repository hinzu und lade die Karte herunter. Prüfe den Ressourceneintrag `/hacsfiles/Modern-Signal-Monitor/modern-signal-monitor.js` (JavaScript-Modul) und lade das Dashboard neu.
 
