@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.4.0 */
+/* Modern Signal Monitor · Home Assistant · 1.5.0 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -40,13 +40,20 @@ function measure(id, label, raw, type, fallbackUnit = "") {
   return {id, label, rank, reading, type};
 }
 
+const missingRoom = "Kein Messwert gemeldet";
+
+function rssiDirection(value) {
+  const text = value.label + " " + value.id;
+  const direction = text.match(/rssi[\s_·:/()-]*(device|peer|gerät|gegenstelle)(?![a-zäöü])/i);
+  if (direction) return /^(peer|gegenstelle)$/i.test(direction[1]) ? "peer" : "device";
+}
+
 function compactReading(value) {
   if (value.type === "lqi") return "LQI · " + value.reading.replace(/ LQI$/, "");
   let metric = value.type === "dbm" ? "RSSI" : "Signal";
   if (value.type === "dbm") {
-    const source = /rssi/i.test(value.label) ? value.label : value.id;
-    const direction = source.match(/rssi[\s_·:/()-]*(device|peer|gerät|gegenstelle)\b/i);
-    if (direction) metric += /^(peer|gegenstelle)$/i.test(direction[1]) ? " Gegenstelle" : " Gerät";
+    const direction = rssiDirection(value);
+    if (direction) metric += direction === "peer" ? " Gegenstelle" : " Gerät";
   }
   return metric + " · " + value.reading;
 }
@@ -72,7 +79,16 @@ function automationDevices(hass, registry) {
   return {installed, excluded};
 }
 
-function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
+function radioIdentity(device) {
+  for (const [domain, identifier] of device.identifiers || []) {
+    if (domain !== "homematicip_local" || typeof identifier !== "string") continue;
+    // Match the physical radio device. Channels, schedule devices and wired interfaces have other suffixes.
+    const match = /^([^@]+)@(?:.*[-:])?(HmIP-RF|BidCos-RF)$/i.exec(identifier);
+    if (match) return {address:match[1], protocol:match[2]};
+  }
+}
+
+function deviceRows(hass, selection, registry = {}, zhaDevices = [], ccuSignals = new Map()) {
   const {installed, excluded} = automationDevices(hass, registry);
   const groups = new Map();
   for (const id of new Set(selection || Object.keys(hass.states))) {
@@ -88,6 +104,8 @@ function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
     collectKinds(kinds, [entity?.platform, a.connection_type, a.network_type, a.transport, a.protocol,
       ...((metadata || device)?.connections || []).map(pair => pair[0]), ...((metadata || device)?.identifiers || []).map(pair => pair[0])]);
     if (((metadata || device)?.identifiers || []).some(([domain, value]) => domain === 'mqtt' && /^zigbee2mqtt[_:-]/i.test(value))) kinds.add('Zigbee');
+    const radio = radioIdentity(metadata || device || {});
+    if (radio) kinds.add(radio.protocol);
     const measures = [];
     const label = a.friendly_name || id;
     if (id.startsWith("sensor.")) {
@@ -129,15 +147,41 @@ function deviceRows(hass, selection, registry = {}, zhaDevices = []) {
       if (sample.rank >= 0) group.values.push(sample);
     }
   }
+  for (const [key, device] of Object.entries({...hass.devices, ...registry})) {
+    if (excluded.has(key) || (selection && !groups.has(key))) continue;
+    const radio = radioIdentity(device);
+    if (!radio) continue;
+    let group = groups.get(key);
+    if (!group) {
+      group = {name:device.name_by_user || device.name || radio.address, area:device.area_id,
+        deviceId:key, kinds:new Set(), values:[]};
+      groups.set(key, group);
+    }
+    group.kinds.add(radio.protocol);
+    for (const entryId of device.config_entries || []) {
+      const sample = ccuSignals.get(entryId)?.get(radio.address);
+      if (!sample || sample.is_reachable === false) continue;
+      for (const direction of ["device","peer"]) {
+        const field = "rssi_" + direction;
+        const value = measure(group.detailId, field, sample[field], "dbm");
+        if (value.rank < 0 || Number(sample[field]) < -127) continue;
+        const sameDirection = v => v.type === "dbm" && rssiDirection(v) === direction;
+        if (group.values.some(v => sameDirection(v) && v.rank >= 0)) continue;
+        group.values = group.values.filter(v => !sameDirection(v));
+        group.values.push(value);
+      }
+    }
+  }
   return Array.from(groups.values(), group => ({
     deviceId: group.deviceId,
+    hasReading: group.values.some(value => value.reading !== "—"),
     roomIcon: hass.areas?.[group.area]?.icon,
     deviceIcon: hass.states[group.detailId]?.attributes.icon || (/thermostat|heizkörper/i.test(group.name) ? "mdi:thermostat" : /fenster|window/i.test(group.name) ? "mdi:window-closed-variant" : "mdi:signal"),
     name: group.name, room: hass.areas?.[group.area]?.name || "Ohne Raum",
     category: Array.from(group.kinds).sort().join(" · ") || "Anbindung unbekannt",
     values: group.values,
     rank: Math.min(4, ...group.values.filter(v => v.rank >= 0).map(v => v.rank))
-  })).sort((a,b) => a.room.localeCompare(b.room,"de") || a.rank - b.rank || a.name.localeCompare(b.name,"de"));
+  })).sort((a,b) => Number(b.hasReading) - Number(a.hasReading) || a.room.localeCompare(b.room,"de") || a.rank - b.rank || a.name.localeCompare(b.name,"de"));
 }
 
 function iconBadge(className, icon) {
@@ -300,7 +344,51 @@ class ModernSignalMonitor extends HTMLElement {
     clearTimeout(this.holdTimer);
     this.press = null;
   }
+  connectedCallback() {
+    this.refreshCcu();
+  }
+  stopCcu() {
+    this.ccuRequest = undefined;
+    clearTimeout(this.ccuTimer);
+    this.ccuTimer = undefined;
+    this.ccuSignals = new Map();
+  }
+  async refreshCcu() {
+    const hass = this.home;
+    if (!this.isConnected || !hass?.callWS || !hass.connection ||
+        hass.connection.connected === false || !hass.config?.components?.includes("homematicip_local") ||
+        this.ccuRequest || this.ccuTimer !== undefined) return;
+    const request = this.ccuRequest = {};
+    const signals = new Map();
+    let delay = 60000;
+    try {
+      const entries = await hass.callWS({type:"config_entries/get", domain:"homematicip_local"});
+      if (this.ccuRequest !== request) return;
+      const loaded = entries.filter(entry => entry.state === "loaded");
+      await Promise.all(loaded.map(async entry => {
+        try {
+          const reply = await hass.callWS({type:"homematicip_local/ccu/get_signal_quality", entry_id:entry.entry_id});
+          const devices = new Map();
+          for (const device of reply.devices) {
+            if (device?.address) devices.set(device.address, device);
+          }
+          signals.set(entry.entry_id, devices);
+        } catch { /* Continue displaying available entities and other OpenCCUs. */ }
+      }));
+    } catch {
+      delay = 300000;
+    }
+    if (this.ccuRequest !== request) return;
+    this.ccuRequest = undefined;
+    this.ccuSignals = signals;
+    this.ccuTimer = setTimeout(() => {
+      this.ccuTimer = undefined;
+      this.refreshCcu();
+    }, delay);
+    this.render();
+  }
   disconnectedCallback() {
+    this.stopCcu();
     this.cancelPress();
     this.held = false;
   }
@@ -314,7 +402,12 @@ class ModernSignalMonitor extends HTMLElement {
     this.render();
   }
   set hass(value) {
+    if (this.home?.connection !== value.connection || value.connection?.connected === false ||
+        !value.config?.components?.includes("homematicip_local")) {
+      if (this.ccuSignals?.size || this.ccuRequest || this.ccuTimer !== undefined) this.stopCcu();
+    }
     this.home = value;
+    this.refreshCcu();
     if (value.connection && value.callWS && this.registryConnection !== value.connection) {
       const connection = this.registryConnection = value.connection;
       this.registry = {};
@@ -347,7 +440,7 @@ class ModernSignalMonitor extends HTMLElement {
   render() {
     if (!this.home || !this.config) return;
     const hass = this.home;
-    const rows = deviceRows(hass, this.config.entities, this.registry, this.zhaDevices);
+    const rows = deviceRows(hass, this.config.entities, this.registry, this.zhaDevices, this.ccuSignals);
     const signature = JSON.stringify([this.filter,rows]);
     if (signature === this.signature || this.press) return;
     this.signature = signature;
@@ -417,28 +510,30 @@ class ModernSignalMonitor extends HTMLElement {
         };
       }
       for (const row of visible) {
-        let room = rooms.get(row.room);
+        const roomKey = row.hasReading ? row.room : null;
+        const title = row.hasReading ? row.room : missingRoom;
+        let room = rooms.get(roomKey);
         if (!room) {
           const details = element("details","room");
           const summary = element("summary","room-title");
           const copy = element("span","room-copy");
-          copy.append(element("span","room-name",row.room),element("span","room-meta","Funkgeräte in diesem Raum"));
+          copy.append(element("span","room-name",title),element("span","room-meta",row.hasReading ? "Funkgeräte in diesem Raum" : "Geräte ohne gemeldete Signalwerte"));
           const arrow = element("span","chev","›");
           arrow.setAttribute("aria-hidden","true");
-          summary.append(arrow,iconBadge("room-icon",row.roomIcon || roomGlyph(row.room)),copy);
+          summary.append(arrow,iconBadge("room-icon",row.hasReading ? row.roomIcon || roomGlyph(row.room) : "mdi:signal-off"),copy);
           const badge = element("span","room-count");
           const devices = element("div","room-list");
-          details.open = !this.closedRooms.has(row.room);
+          details.open = !this.closedRooms.has(roomKey);
           summary.append(badge);
           summary.onclick = event => {
             event.preventDefault();
-            setOpen(row.room,!details.open);
+            setOpen(roomKey,!details.open);
             syncButtons();
           };
           details.append(summary,devices);
           list.append(details);
           room = {details,devices,badge,count:0,weak:0};
-          rooms.set(row.room,room);
+          rooms.set(roomKey,room);
         }
         room.count++;
         if (row.rank === 0) room.weak++;
@@ -452,8 +547,8 @@ class ModernSignalMonitor extends HTMLElement {
         name.append(element("small","",row.category));
         const values = element("div","values");
         for (const value of row.values) {
-          const item = element("button","button value");
-          item.type = "button";
+          const item = element(value.id ? "button" : "span","button value");
+          if (value.id) item.type = "button";
           item.title = value.label;
           const level = element("span","signal-bars");
           level.setAttribute("aria-hidden","true");
@@ -467,7 +562,7 @@ class ModernSignalMonitor extends HTMLElement {
           meter.append(level,element("span","",compactReading(value)));
           item.append(meter,element("small","",grades[value.rank] || "Ohne Bewertung"));
           item.style.setProperty("--tone", ["#ff9696","#ffd580","#83ddbc","#72f0d9"][value.rank] || "#bacad7");
-          item.onclick = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
+          if (value.id) item.onclick = () => this.dispatchEvent(new CustomEvent("hass-more-info", {
             bubbles:true, composed:true, detail:{entityId:value.id}
           }));
           values.append(item);

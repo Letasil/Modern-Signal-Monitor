@@ -33,3 +33,11 @@ jobs:
             assert.equal(process.env.GITHUB_REF_NAME, 'v' + version);
           }
           NODE
+      - name: OpenCCU und Raumansicht im Browser prüfen
+        run: |
+          python3 -m http.server 8124 --bind 127.0.0.1 > /tmp/signal-monitor-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8124/tests/dashboard.html > /dev/null
+          google-chrome --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://127.0.0.1:8124/tests/dashboard.html > /tmp/signal-monitor-test.html
+          grep -E '<pre id="result">PASS [0-9]+</pre>' /tmp/signal-monitor-test.html
