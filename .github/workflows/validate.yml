@@ -40,4 +40,5 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8124/tests/dashboard.html > /dev/null
           google-chrome --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://127.0.0.1:8124/tests/dashboard.html > /tmp/signal-monitor-test.html
+          sed -n '/<pre id="result">/,/<\/pre>/p' /tmp/signal-monitor-test.html | head -c 500 || true
           grep -E '<pre id="result">PASS [0-9]+</pre>' /tmp/signal-monitor-test.html

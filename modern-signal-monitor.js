@@ -402,7 +402,7 @@ class ModernSignalMonitor extends HTMLElement {
     this.render();
   }
   set hass(value) {
-    if (this.home?.connection !== value.connection || value.connection?.connected === false ||
+    if (this.registryConnection !== value.connection || value.connection?.connected === false ||
         !value.config?.components?.includes("homematicip_local")) {
       if (this.ccuSignals?.size || this.ccuRequest || this.ccuTimer !== undefined) this.stopCcu();
     }
