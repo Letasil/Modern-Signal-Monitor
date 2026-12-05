@@ -7,7 +7,7 @@ Die SmartSphere-Karte zeigt die Funkqualität installierter Thermostate, Sensore
 
 ## Screenshots
 
-<img width="1613" height="365" alt="grafik" src="https://github.com/user-attachments/assets/f883b707-6eed-468a-a3c6-4ee204f88952" />
+<img width="680" alt="Funksignale und Geräte nach Raum" src="https://github.com/user-attachments/assets/f883b707-6eed-468a-a3c6-4ee204f88952" />
 
 Die Karte zeigt die Funkqualität installierter Thermostate, Sensoren und Aktoren nach Raum. Der Gerätename steht links. Rechts erscheinen die bewerteten Messwerte in Kurzform, etwa **RSSI · −72 dBm** und **LQI · 145**.
 
@@ -20,7 +20,7 @@ Halte eine Gerätezeile mit Maus oder Finger etwa 0,6 Sekunden gedrückt, um die
 ### Manuell
 
 1. Kopiere `modern-signal-monitor.js` nach `/config/www/modern-signal-monitor.js`.
-2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.5.0` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
+2. Registriere unter **Einstellungen → Dashboards → Ressourcen** die URL `/local/modern-signal-monitor.js?v=1.5.1` als JavaScript-Modul. Die Ressourcenverwaltung ist im erweiterten Benutzermodus sichtbar.
 3. Füge im Dashboard eine manuelle Karte mit folgender Konfiguration hinzu.
 
 ```yaml
@@ -72,6 +72,10 @@ Die Grenzen sind Orientierungswerte für die Anzeige. dBm beschreibt Empfangslei
 | LQI | unter 64 | ab 64 | ab 128 | ab 192 |
 
 Es gilt jeweils die höchste erreichte Stufe. Fehlende oder unbekannte Messwerte erscheinen als **— / Ohne Bewertung**. Bei unklarer Skala oder Werten außerhalb des unterstützten Bereichs bleibt ein numerischer Rohwert sichtbar. Unterstützt werden negative dBm-Werte, 0–100 % und LQI 0–255.
+
+## Release 1.5.1
+
+Im Home-Assistant-Kartenkatalog passt sich die Vorschau der Spaltenbreite an und wird maximal 340 Pixel breit. Sie zeigt die drei Kennzahlen sowie ein Gerät als Beispiel. Im Dashboard bleibt die vollständige Raum- und Geräteliste verfügbar.
 
 ## Release 1.5.0
 

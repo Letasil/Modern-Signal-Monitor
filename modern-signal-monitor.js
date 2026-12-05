@@ -1,4 +1,4 @@
-/* Modern Signal Monitor · Home Assistant · 1.5.0 */
+/* Modern Signal Monitor · Home Assistant · 1.5.1 */
 const profiles = {
   dbm: { unit: "dBm", limits: [-85, -75, -65], valid: n => n < 0 },
   percent: { unit: "%", limits: [25, 50, 75], valid: n => n >= 0 && n <= 100 },
@@ -299,6 +299,24 @@ const style = `
     .device { column-gap:5px;grid-template-columns:minmax(0,1fr) minmax(0,48%); }
     .room-title { gap:7px; }
   }
+  :host([data-card-preview]) { width:100%;max-width:340px;min-width:0;margin-inline:auto;box-sizing:border-box; }
+  :host([data-card-preview]) .shell { display:block;width:100%;min-width:0;box-sizing:border-box;padding:12px;border-radius:16px; }
+  :host([data-card-preview]) header { gap:8px;margin-bottom:10px; }
+  :host([data-card-preview]) h2 { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px; }
+  :host([data-card-preview]) .mark { width:30px;height:30px;border-radius:10px; }
+  :host([data-card-preview]) .stats { grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:8px; }
+  :host([data-card-preview]) .stat { min-height:0;padding:7px 5px;border-radius:9px; }
+  :host([data-card-preview]) .stat-label { font-size:10px;overflow-wrap:anywhere; }
+  :host([data-card-preview]) .stat-value { font-size:16px;margin-top:3px; }
+  :host([data-card-preview]) .room-title { min-height:24px;padding:4px 6px;gap:4px; }
+  :host([data-card-preview]) .room-icon,:host([data-card-preview]) .room-meta,:host([data-card-preview]) .room-count,:host([data-card-preview]) .chev { display:none; }
+  :host([data-card-preview]) .room-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+  :host([data-card-preview]) .room-list { margin:0;padding:0 2px;border:0; }
+  :host([data-card-preview]) .device { min-height:0;padding:5px 0;gap:4px;grid-template-columns:minmax(0,1fr) minmax(0,48%); }
+  :host([data-card-preview]) .device::before,:host([data-card-preview]) .device-icon { display:none; }
+  :host([data-card-preview]) .value { min-width:0;max-width:100%;min-height:0;padding:3px 4px;white-space:normal;overflow-wrap:anywhere; }
+  :host([data-card-preview]) .values { min-width:0; }
+
 `;
 class ModernSignalMonitor extends HTMLElement {
   static getStubConfig() { return { title: "Funksignale" }; }
@@ -344,7 +362,20 @@ class ModernSignalMonitor extends HTMLElement {
     clearTimeout(this.holdTimer);
     this.press = null;
   }
+  set preview(value) {
+    this.previewRequested = Boolean(value);
+    this.updatePreview();
+  }
+  updatePreview() {
+    let preview = this.previewRequested || this.hasAttribute("preview");
+    for (let node=this.parentNode; node && !preview; node=node.parentNode || node.host) {
+      preview = ["hui-card-preview","hui-card-picker","hui-card-type-picker"].includes(node.localName);
+    }
+    this.toggleAttribute("data-card-preview", Boolean(preview));
+    this.render();
+  }
   connectedCallback() {
+    this.updatePreview();
     this.refreshCcu();
   }
   stopCcu() {
@@ -436,12 +467,13 @@ class ModernSignalMonitor extends HTMLElement {
     }
     this.render();
   }
-  getCardSize() { return 2 + (this.count || 0); }
+  getCardSize() { return this.hasAttribute("data-card-preview") ? 4 : 2 + (this.count || 0); }
   render() {
     if (!this.home || !this.config) return;
     const hass = this.home;
     const rows = deviceRows(hass, this.config.entities, this.registry, this.zhaDevices, this.ccuSignals);
-    const signature = JSON.stringify([this.filter,rows]);
+    const preview = this.hasAttribute("data-card-preview");
+    const signature = JSON.stringify([preview,this.filter,rows]);
     if (signature === this.signature || this.press) return;
     this.signature = signature;
     this.count = rows.length;
@@ -479,7 +511,7 @@ class ModernSignalMonitor extends HTMLElement {
         tabs.append(tab);
       }
       toolbar.append(tabs);
-      const visible = rows.filter(row => this.filter === "all" ||
+      const visible = preview ? rows.slice(0,1) : rows.filter(row => this.filter === "all" ||
         (this.filter === "weak" ? row.rank === 0 : row.room === "Ohne Raum"));
       const list = element("section","tree");
       const actions = element("div","tree-actions");
@@ -489,7 +521,8 @@ class ModernSignalMonitor extends HTMLElement {
       actions.append(expand,collapse);
       const sectionHead = element("div","section-head");
       sectionHead.append(element("strong","","Geräte nach Raum · " + visible.length + (visible.length === 1 ? " Gerät" : " Geräte")),actions);
-      card.append(stats,toolbar,sectionHead);
+      card.append(stats);
+      if (!preview) card.append(toolbar,sectionHead);
       if (!visible.length) list.append(element("div","empty","Keine Geräte für diesen Filter."));
       const rooms = new Map();
       const syncButtons = () => {
@@ -523,7 +556,7 @@ class ModernSignalMonitor extends HTMLElement {
           summary.append(arrow,iconBadge("room-icon",row.hasReading ? row.roomIcon || roomGlyph(row.room) : "mdi:signal-off"),copy);
           const badge = element("span","room-count");
           const devices = element("div","room-list");
-          details.open = !this.closedRooms.has(roomKey);
+          details.open = preview || !this.closedRooms.has(roomKey);
           summary.append(badge);
           summary.onclick = event => {
             event.preventDefault();
@@ -546,7 +579,7 @@ class ModernSignalMonitor extends HTMLElement {
         const name = element("span","name",row.name);
         name.append(element("small","",row.category));
         const values = element("div","values");
-        for (const value of row.values) {
+        for (const value of (preview ? row.values.slice(0,1) : row.values)) {
           const item = element(value.id ? "button" : "span","button value");
           if (value.id) item.type = "button";
           item.title = value.label;

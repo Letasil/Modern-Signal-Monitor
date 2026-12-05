@@ -59,6 +59,23 @@ function createFixture(options={}) {
 }
 async function run() {
   const x=createFixture();
+  const preview=createFixture();
+  const picker=document.createElement("hui-card-picker");
+  const host=picker.attachShadow({mode:"open"});
+  document.body.append(picker);
+  host.append(preview.card);preview.card.hass=preview.hass;await tick();
+  for(const width of [180,260,700]){
+    picker.style.cssText="display:block;width:"+width+"px";
+    const box=preview.card.getBoundingClientRect(),shell=preview.root.querySelector(".shell");
+    check(box.width<=Math.min(width,340)+1 && box.width>100 && shell.scrollWidth<=box.width+1, "preview width "+width);
+    check(box.height>60 && box.height<250,"preview height "+width);
+  }
+  check(preview.root.querySelectorAll(".row").length===1 && preview.root.querySelectorAll(".stat").length===3 && !preview.root.querySelector(".toolbar"),"compact catalogue sample");
+  document.body.append(preview.card);
+  check(preview.root.querySelectorAll(".row").length>1 && preview.root.querySelector(".toolbar"),"dashboard restores all rooms");
+  preview.card.preview=true;
+  check(preview.root.querySelectorAll(".row").length===1 && preview.card.getCardSize()===4,"explicit preview");
+  preview.card.remove();picker.remove();
   const original=JSON.stringify([x.hass.areas,x.hass.devices,x.hass.entities]);
   await x.start();
   check(x.readings("a").join("|")==="RSSI Gerät · -60 dBm|RSSI Gegenstelle · -86 dBm","both directions");
