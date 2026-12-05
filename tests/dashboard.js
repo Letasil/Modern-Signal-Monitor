@@ -68,7 +68,7 @@ async function run() {
     picker.style.cssText="display:block;width:"+width+"px";
     const box=preview.card.getBoundingClientRect(),shell=preview.root.querySelector(".shell");
     check(box.width<=Math.min(width,340)+1 && box.width>100 && shell.scrollWidth<=box.width+1, "preview width "+width);
-    check(box.height>60 && box.height<250,"preview height "+width);
+    check(box.height>60 && box.height<250,"preview height "+width+" measured "+box.height);
   }
   check(preview.root.querySelectorAll(".row").length===1 && preview.root.querySelectorAll(".stat").length===3 && !preview.root.querySelector(".toolbar"),"compact catalogue sample");
   document.body.append(preview.card);

@@ -299,7 +299,7 @@ const style = `
     .device { column-gap:5px;grid-template-columns:minmax(0,1fr) minmax(0,48%); }
     .room-title { gap:7px; }
   }
-  :host([data-card-preview]) { width:100%;max-width:340px;min-width:0;margin-inline:auto;box-sizing:border-box; }
+  :host([data-card-preview]) { container-type:inline-size;width:100%;max-width:340px;min-width:0;margin-inline:auto;box-sizing:border-box; }
   :host([data-card-preview]) .shell { display:block;width:100%;min-width:0;box-sizing:border-box;padding:12px;border-radius:16px; }
   :host([data-card-preview]) header { gap:8px;margin-bottom:10px; }
   :host([data-card-preview]) h2 { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px; }
@@ -316,6 +316,17 @@ const style = `
   :host([data-card-preview]) .device::before,:host([data-card-preview]) .device-icon { display:none; }
   :host([data-card-preview]) .value { min-width:0;max-width:100%;min-height:0;padding:3px 4px;white-space:normal;overflow-wrap:anywhere; }
   :host([data-card-preview]) .values { min-width:0; }
+
+  :host([data-card-preview]) .tree { margin:0;padding:4px 6px;border-radius:10px; }
+  @container(max-width:230px) {
+    :host([data-card-preview]) .stats { grid-template-columns:1fr;gap:2px; }
+    :host([data-card-preview]) .stat { display:flex;align-items:center;justify-content:space-between;gap:4px;padding:3px 6px; }
+    :host([data-card-preview]) .stat-value { margin:0;font-size:13px; }
+    :host([data-card-preview]) .device { grid-template-columns:minmax(0,1fr);gap:2px; }
+    :host([data-card-preview]) .values { justify-content:flex-start; }
+    :host([data-card-preview]) .value { flex-direction:row;align-items:center;gap:3px; }
+    :host([data-card-preview]) .name small { display:none; }
+  }
 
 `;
 class ModernSignalMonitor extends HTMLElement {
